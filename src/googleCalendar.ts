@@ -5,7 +5,7 @@ import { assertGoogleConfig, config } from "./config.js";
 import { isServiceBlackoutDate, isServiceBlackoutWindow } from "./blackoutStore.js";
 import { getServiceDefinition, getTrainer, ServiceType, Trainer } from "./trainers.js";
 
-type AdminServiceType = ServiceType | "other";
+type AdminServiceType = ServiceType | "other" | "sauna";
 
 export type AvailabilityCheckInput = {
   trainerId: string;
@@ -138,8 +138,8 @@ function eventServiceId(event: {
   summary?: string | null;
 }): AdminServiceType | undefined {
   const explicit = event.extendedProperties?.private?.bigdawgzService;
-  if (explicit === "other") {
-    return "other";
+  if (explicit === "other" || explicit === "sauna") {
+    return explicit;
   }
 
   return explicit ? (explicit as ServiceType) : inferServiceFromSummary(event.summary);
@@ -705,9 +705,10 @@ export async function updateBookingDetails(input: {
 
   const existingEvent = existing.data;
   const existingServiceId = eventServiceId(existingEvent);
-  const nextServiceId = (input.serviceId || existingServiceId || undefined) as
-    | AdminServiceType
-    | undefined;
+  if (existingServiceId === "sauna" || input.serviceId === "sauna") {
+    throw new Error("Sauna booking details are managed in Google Calendar.");
+  }
+  const nextServiceId = input.serviceId || existingServiceId;
   const trainerName =
     nextServiceId === "other"
       ? "Not linked yet"
@@ -768,6 +769,7 @@ function toAdminBooking(event: CalendarEventShape, calendarId: string): AdminBoo
   }
 
   const serviceId = eventServiceId(event);
+  const sauna = serviceId === "sauna" ? /^Sauna · (.+) · (20|40) min$/s.exec(event.summary ?? "") : null;
   const trainerLine = event.description
     ?.split("\n")
     .find((line) => line.startsWith("Trainer: "));
@@ -790,10 +792,10 @@ function toAdminBooking(event: CalendarEventShape, calendarId: string): AdminBoo
     title: event.summary ?? "Booking",
     serviceId: serviceId ?? undefined,
     service: serviceId ? titleForService(serviceId) : event.summary ?? "Calendar Event",
-    trainer: trainerLine?.replace("Trainer: ", "") ?? "Manual calendar entry",
+    trainer: serviceId === "sauna" ? "Sauna" : trainerLine?.replace("Trainer: ", "") ?? "Manual calendar entry",
     start: event.start?.dateTime ?? event.start?.date ?? "",
     end: event.end?.dateTime ?? event.end?.date ?? "",
-    customerName: clientLine?.replace("Client: ", "") ?? "Not provided",
+    customerName: clientLine?.replace("Client: ", "") ?? sauna?.[1] ?? "Not provided",
     phone: phoneLine?.replace("Phone: ", "") || undefined,
     email: emailLine?.replace("Email: ", "") || undefined,
     notes: notesLine?.replace("Notes: ", "") || undefined,
@@ -819,6 +821,8 @@ function titleForService(service: AdminServiceType) {
       return "Speed & Agility 14+";
     case "speed-agility-8-13":
       return "Speed & Agility 8-13";
+    case "sauna":
+      return "Sauna";
     case "other":
       return "Other";
   }

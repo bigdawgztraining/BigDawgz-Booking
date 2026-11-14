@@ -125,6 +125,8 @@ async function enrichBookingWithClient(booking: Awaited<ReturnType<typeof getBoo
     return null;
   }
 
+  if (booking.serviceId === "sauna") return booking;
+
   const client = await findClientRecord({
     email: booking.email,
     phone: booking.phone
@@ -764,6 +766,9 @@ app.patch("/api/admin/bookings/:eventId", requireAdminAuth, async (req, res, nex
         : addMinutes(new Date(nextStart), input.durationMinutes).toISOString();
 
     const previousBooking = await getBookingEvent(eventId, calendarId);
+    if (previousBooking?.serviceId === "sauna") {
+      return res.status(400).json({ message: "Manage sauna times in Google Calendar." });
+    }
     await rescheduleBookingEvent({
       eventId,
       calendarId,
@@ -933,6 +938,10 @@ app.patch("/api/admin/bookings/:eventId/waiver", requireAdminAuth, async (req, r
         ok: false,
         message: "Booking not found."
       });
+    }
+
+    if (booking.serviceId === "sauna") {
+      return res.status(400).json({ message: "Check sauna waivers in LeadConnector." });
     }
 
     await upsertClientRecord({

@@ -745,7 +745,7 @@ function renderBookingCard(booking) {
     )})'>
       <div class="admin-card-hover-actions" onclick="event.stopPropagation()">
         ${
-          booking.start && booking.end
+          booking.serviceId !== "sauna" && booking.start && booking.end
             ? `<button class="admin-card-hover-button" type="button" onclick='openRescheduleModal(${JSON.stringify(
                 booking
               )})'>Reschedule</button>`
@@ -791,12 +791,12 @@ function renderBookingCard(booking) {
       <p class="admin-booking-client">${escapeHtml(booking.customerName)}</p>
       <p class="admin-booking-trainer">${escapeHtml(booking.trainer)}</p>
       <p class="admin-booking-waiver ${booking.waiverSigned ? "signed" : "needed"}">
-        ${booking.waiverSigned ? "Waiver on file" : "Waiver needed"}
+        ${booking.serviceId === "sauna" ? "Waiver reported by client" : booking.waiverSigned ? "Waiver on file" : "Waiver needed"}
       </p>
       <p class="admin-booking-hint">Tap to view actions and details</p>
       <div class="admin-card-mobile-actions" onclick="event.stopPropagation()">
         ${
-          booking.start && booking.end
+          booking.serviceId !== "sauna" && booking.start && booking.end
             ? `<button class="admin-card-mobile-button" type="button" onclick='openRescheduleModal(${JSON.stringify(
                 booking
               )})'>Reschedule</button>`
@@ -1132,9 +1132,11 @@ function updateDetailsPanel(booking) {
     <div><dt>Trainer</dt><dd>${escapeHtml(booking.trainer)}</dd></div>
     <div><dt>Phone</dt><dd>${escapeHtml(booking.phone || "-")}</dd></div>
     <div><dt>Email</dt><dd>${escapeHtml(booking.email || "-")}</dd></div>
-    <div><dt>Waiver</dt><dd>${booking.waiverSigned ? `Signed${booking.waiverSignedAt ? ` • ${new Date(booking.waiverSignedAt).toLocaleDateString()}` : ""}` : "Needed"}</dd></div>
+    <div><dt>Waiver</dt><dd>${booking.serviceId === "sauna" ? "Reported by client" : booking.waiverSigned ? `Signed${booking.waiverSignedAt ? ` • ${new Date(booking.waiverSignedAt).toLocaleDateString()}` : ""}` : "Needed"}</dd></div>
   `;
-  detailsRescheduleButton.disabled = !(booking.start && booking.end);
+  detailsRescheduleButton.disabled = !(booking.serviceId !== "sauna" && booking.start && booking.end);
+  detailsWaiverToggle.disabled = booking.serviceId === "sauna";
+  saveDetailsNotesButton.disabled = booking.serviceId === "sauna";
   detailsWaiverToggle.checked = !!booking.waiverSigned;
   if (booking.email) {
     detailsEmailAction.href = emailHref(booking);
