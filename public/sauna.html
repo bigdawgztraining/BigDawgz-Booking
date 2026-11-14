@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sauna Booking | BigDawgz</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/sauna.js" defer></script>
+</head>
+<body>
+  <main class="shell camp-shell">
+    <div class="brand-mark"><a href="/"><img src="/assets/bigdawgz-logo.png" alt="BigDawgz Booking home" /></a></div>
+    <header class="hero">
+      <div><h1>Book the sauna</h1><p>Daily, 9 AM–7 PM Eastern</p><p>Please bring your own towels. Shoes off inside the sauna.</p></div>
+    </header>
+    <form class="panel camp-panel" id="sauna-form" hidden>
+      <div class="input-grid">
+        <label class="field">Session length
+          <select name="duration"><option value="20">20 minutes · $30</option><option value="40">40 minutes · $50</option></select>
+        </label>
+        <label class="field">Date <input name="date" type="date" required /></label>
+      </div>
+      <label class="field">Available times <select name="start" required></select></label>
+      <div class="input-grid">
+        <label class="field full">Full name <input name="name" autocomplete="name" maxlength="120" required /></label>
+        <label class="field">Email <input name="email" type="email" autocomplete="email" maxlength="254" required /></label>
+        <label class="field">Phone <input name="phone" type="tel" autocomplete="tel" maxlength="40" required /></label>
+      </div>
+      <fieldset id="sauna-waiver" hidden>
+        <legend>Sauna waiver required</legend>
+        <p><a id="sauna-waiver-link" target="_blank" rel="noopener noreferrer">Open and sign the sauna waiver</a></p>
+        <label class="camp-date"><input name="signedWaiver" type="checkbox" /> I have signed the BigDawgz sauna waiver.</label>
+      </fieldset>
+      <div><button class="button primary" type="submit" disabled>Book sauna</button></div>
+    </form>
+    <p id="sauna-status" role="status"></p>
+    <a id="sauna-venmo" class="button primary camp-link" href="https://venmo.com/u/Jharel-Cotton" target="_blank" rel="noopener noreferrer" hidden>Pay with Venmo</a>
+  </main>
+</body>
+</html>

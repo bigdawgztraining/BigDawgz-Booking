@@ -43,6 +43,7 @@ import { trainers } from "./trainers.js";
 import { createWaitlistEntry, listWaitlistEntries } from "./waitlistStore.js";
 
 import { listCampBookings, winterCampRouter } from "./winterCamp.js";
+import { saunaRouter } from "./sauna.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1004,6 +1005,7 @@ app.get("/api/admin/reschedule-slots", requireAdminAuth, async (req, res, next) 
 });
 
 app.use("/api/winter-camp", winterCampRouter);
+app.use("/api/sauna", saunaRouter);
 
 app.get("/api/admin/winter-camp", requireAdminAuth, async (_req, res, next) => {
   try {

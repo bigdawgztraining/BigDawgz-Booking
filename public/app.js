@@ -129,6 +129,7 @@ const planMap = {
 
 let trainers = [];
 let step = 0;
+let saunaAvailable = false;
 
 const stepTitle = document.getElementById("step-title");
 const stepNumber = document.getElementById("step-number");
@@ -262,7 +263,15 @@ function renderServiceStep() {
       onClick: `selectService('${service.id}', ${service.durationMinutes})`
     })
   );
-  stepContent.innerHTML = choiceGrid([campChoice, ...trainingChoices], 2);
+  const choices = [campChoice];
+  if (saunaAvailable) {
+    choices.push(`
+      <a class="choice camp-link" href="/sauna.html">
+        <span class="choice-title">Sauna</span>
+        <span class="choice-copy">20 minutes for $30 or 40 minutes for $50.</span>
+      </a>`);
+  }
+  stepContent.innerHTML = choiceGrid([...choices, ...trainingChoices], 2);
 }
 
 function renderTrainerStep() {
@@ -1058,3 +1067,9 @@ window.clearAllSelectedSlots = () => {
 };
 
 boot();
+
+fetch("/api/sauna/config").then(response => response.json()).then(({ enabled }) => {
+  if (!enabled) return;
+  saunaAvailable = true;
+  if (step === 0) renderServiceStep();
+}).catch(() => {});

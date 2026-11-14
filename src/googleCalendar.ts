@@ -68,7 +68,7 @@ const googleConfig = () => {
   });
 };
 
-function calendarClient() {
+export function calendarClient() {
   return google.calendar({
     version: "v3",
     auth: googleConfig()
@@ -263,6 +263,7 @@ async function listEventsForWindow(input: {
   return (response.data.items ?? []).filter(
     (event) =>
       event.id !== input.ignoreEventId &&
+      event.extendedProperties?.private?.bigdawgzService !== "sauna" &&
       eventOverlapsWindow(event, input.startIso, input.endIso)
   );
 }
