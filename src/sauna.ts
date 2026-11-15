@@ -1,3 +1,4 @@
+import { sendAdditionalBookingAlert } from "./notifications.js";
 import { createHash } from "node:crypto";
 import { Router } from "express";
 import { addMinutes } from "date-fns";
@@ -16,6 +17,7 @@ const durationInput = z.union([z.literal(20), z.literal(40)]);
 const bookingInput = z.object({
   date: dateInput,
   duration: durationInput,
+  saunaType: z.enum(["Steam", "Infrared", "Unsure"]).default("Unsure"),
   start: z.string().datetime(),
   name: z.string().trim().min(1).max(120),
   email: z.string().trim().email().max(254).transform(value => value.toLowerCase()),
@@ -122,6 +124,7 @@ saunaRouter.post("/bookings", async (req, res, next) => {
       requestBody: {
         summary: "Sauna · " + booking.name + " · " + booking.duration + " min",
         description: [
+          "Sauna preference: " + booking.saunaType,
           "Session ends at " + formatInTimeZone(slot.end, timezone, "h:mm a z") + ". The remaining time is for cleaning.",
           "Email: " + booking.email,
           "Phone: " + booking.phone,
@@ -134,8 +137,18 @@ saunaRouter.post("/bookings", async (req, res, next) => {
         extendedProperties: { private: { bigdawgzService: "sauna", saunaWaiver: waiverKey } }
       }
     });
-    res.status(201).json({ label: slot.label, date: booking.date, duration: booking.duration });
+    res.status(201).json({ label: slot.label, date: booking.date, duration: booking.duration, saunaType: booking.saunaType });
+    return [
+      `Client: ${booking.name}`,
+      `Date: ${booking.date}`,
+      `Start: ${slot.label} Eastern`,
+      `Session: ${booking.duration} minutes`,
+      `Sauna preference: ${booking.saunaType}`,
+      `Email: ${booking.email}`,
+      `Phone: ${booking.phone}`
+    ];
   });
-  bookingQueue = job.catch(() => {});
-  await job.catch(next);
+  bookingQueue = job.then(() => {}, () => {});
+  const details = await job.catch(next);
+  if (details) await sendAdditionalBookingAlert("Sauna", details);
 });

@@ -5,6 +5,21 @@ import { config } from "./config.js";
 import type { AdminBooking, BookingInput } from "./googleCalendar.js";
 import { getTrainer } from "./trainers.js";
 
+export async function sendAdditionalBookingAlert(
+  service: "Winter Camp" | "Sauna",
+  details: string[]
+) {
+  try {
+    await sendEmail({
+      to: "bigdawgztraining@gmail.com",
+      subject: `New BigDawgz Booking: ${service}`,
+      text: details.join("\n")
+    });
+  } catch (error) {
+    console.error("Could not send business booking alert", { service, error });
+  }
+}
+
 export async function sendBookingNotifications(
   input: BookingInput & { end: string; waiverRequired?: boolean }
 ) {

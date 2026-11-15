@@ -75,7 +75,7 @@ form.addEventListener("submit", async event => {
       const day = new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeZone: "UTC" })
         .format(new Date(session.date));
       status.textContent = "Booked: " + session.duration + "-minute sauna session on " +
-        day + " at " + session.label + " Eastern.";
+        day + " at " + session.label + " Eastern. Sauna preference: " + session.saunaType + ".";
     } else {
       refreshSlots = result.response.status === 409;
       status.textContent = result.data.message || "Couldn’t save the booking.";

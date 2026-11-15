@@ -1,3 +1,4 @@
+import { sendAdditionalBookingAlert } from "./notifications.js";
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -110,9 +111,19 @@ winterCampRouter.post("/bookings", async (req, res, next) => {
 
     await saveBooking(booking, true);
     res.status(201).json({ id: booking.id });
+    return [
+      `Athlete: ${booking.athlete}`,
+      `Age group: ${booking.group}`,
+      `Camp dates: ${booking.dates.join(", ")}`,
+      `Parent or guardian: ${booking.guardian}`,
+      `Email: ${booking.email}`,
+      `Phone: ${booking.phone}`,
+      `Booking reference: ${booking.id}`
+    ];
   });
-  bookingQueue = registration.catch(() => {});
-  await registration.catch(next);
+  bookingQueue = registration.then(() => {}, () => {});
+  const details = await registration.catch(next);
+  if (details) await sendAdditionalBookingAlert("Winter Camp", details);
 });
 
 winterCampRouter.put("/bookings/:id/payment", async (req, res, next) => {
