@@ -42,7 +42,7 @@ import {
 import { trainers } from "./trainers.js";
 import { createWaitlistEntry, listWaitlistEntries } from "./waitlistStore.js";
 
-import { listCampBookings, winterCampRouter } from "./winterCamp.js";
+import { listCampBookings, removeCampBooking, updateCampBooking, winterCampRouter } from "./winterCamp.js";
 import { saunaRouter } from "./sauna.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1019,6 +1019,29 @@ app.use("/api/sauna", saunaRouter);
 app.get("/api/admin/winter-camp", requireAdminAuth, async (_req, res, next) => {
   try {
     res.set("Cache-Control", "no-store").json(await listCampBookings());
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.patch("/api/admin/winter-camp/:id", requireAdminAuth, async (req, res, next) => {
+  const id = z.string().uuid().safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ message: "Invalid registration reference." });
+  try {
+    const result = await updateCampBooking(id.data, req.body);
+    if (result.status === 204) return res.sendStatus(204);
+    return res.status(result.status).json({ message: result.message });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete("/api/admin/winter-camp/:id", requireAdminAuth, async (req, res, next) => {
+  const id = z.string().uuid().safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ message: "Invalid registration reference." });
+  try {
+    await removeCampBooking(id.data);
+    return res.sendStatus(204);
   } catch (error) {
     next(error);
   }

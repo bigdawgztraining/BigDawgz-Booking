@@ -37,8 +37,29 @@
       <details class="panel camp-roster">
         <summary>Winter camp roster</summary>
         <div id="camp-roster-results" aria-live="polite"></div>
+        <div id="camp-roster-status" role="status"></div>
         <button class="button secondary" id="refresh-camp-roster" type="button">Refresh roster</button>
       </details>
+      <dialog class="panel" id="camp-editor" aria-labelledby="camp-editor-title">
+        <form id="camp-editor-form">
+          <h2 id="camp-editor-title">Edit Winter Camp registration</h2>
+          <div class="field"><label for="camp-athlete">Athlete</label><input id="camp-athlete" name="athlete" maxlength="120" required /></div>
+          <div class="field"><label for="camp-guardian">Parent or guardian</label><input id="camp-guardian" name="guardian" maxlength="120" required /></div>
+          <div class="field"><label for="camp-phone">Phone</label><input id="camp-phone" name="phone" type="tel" maxlength="40" required /></div>
+          <div class="field"><label for="camp-email">Email</label><input id="camp-email" name="email" type="email" maxlength="254" required /></div>
+          <div class="field"><label for="camp-group">Age group</label><select id="camp-group" name="group" required></select></div>
+          <fieldset><legend>Camp dates</legend><div id="camp-date-options"></div></fieldset>
+          <div class="field">
+            <label for="camp-payment">Payment choice</label>
+            <select id="camp-payment" name="payment">
+              <option value="">Pending</option><option value="venmo">Venmo</option><option value="cash">Cash</option>
+            </select>
+          </div>
+          <p id="camp-editor-status" role="status"></p>
+          <button class="button secondary" id="camp-editor-cancel" type="button">Cancel</button>
+          <button class="button primary" type="submit">Save changes</button>
+        </form>
+      </dialog>
       <section class="hero admin-hero">
         <div class="hero-copy">
           <p class="eyebrow">BigDawgz Admin</p>

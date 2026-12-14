@@ -61,6 +61,18 @@ const detailsStatusNode = document.getElementById("details-status");
 const saveDetailsNotesButton = document.getElementById("save-details-notes");
 const detailsHistorySummaryNode = document.getElementById("details-history-summary");
 const detailsHistoryResultsNode = document.getElementById("details-history-results");
+const campRoster = document.querySelector(".camp-roster");
+const campRosterResults = document.getElementById("camp-roster-results");
+const campRosterStatus = document.getElementById("camp-roster-status");
+const refreshCampRosterButton = document.getElementById("refresh-camp-roster");
+const campEditor = document.getElementById("camp-editor");
+const campEditorForm = document.getElementById("camp-editor-form");
+const campEditorStatus = document.getElementById("camp-editor-status");
+const campGroupInput = document.getElementById("camp-group");
+const campDateOptions = document.getElementById("camp-date-options");
+const campDateFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short", day: "numeric", timeZone: "UTC"
+});
 
 let activeRescheduleBooking = null;
 let activeDetailsBooking = null;
@@ -68,6 +80,9 @@ let allBookings = [];
 let blackoutRules = [];
 let weekOffset = 0;
 let searchMode = false;
+let campRosterRequest;
+let campSchedule;
+let editingCampBooking;
 
 adminLoginButton.addEventListener("click", loginAdmin);
 adminPasswordInput.addEventListener("keydown", (event) => {
@@ -76,6 +91,18 @@ adminPasswordInput.addEventListener("keydown", (event) => {
   }
 });
 adminLogoutButton.addEventListener("click", logoutAdmin);
+refreshCampRosterButton.addEventListener("click", loadCampRoster);
+document.getElementById("camp-editor-cancel").addEventListener("click", () => campEditor.close());
+campGroupInput.addEventListener("change", renderCampDates);
+campEditorForm.addEventListener("submit", saveCampRegistration);
+campRoster.addEventListener("toggle", () => {
+  if (campRoster.open && !adminShell.classList.contains("hidden")) {
+    void loadCampRoster();
+  } else {
+    campRosterRequest?.abort();
+    campRosterResults.replaceChildren();
+  }
+});
 refreshButton.addEventListener("click", () => {
   const query = searchInput.value.trim();
   loadBlackouts();
@@ -518,9 +545,15 @@ async function bootAdmin() {
 function showAdminShell() {
   adminAuthShell.classList.add("hidden");
   adminShell.classList.remove("hidden");
+  if (campRoster.open) void loadCampRoster();
 }
 
 function showLoginShell() {
+  campEditor.close();
+  campRoster.open = false;
+  campRosterRequest?.abort();
+  campRosterResults.replaceChildren();
+  campRosterStatus.textContent = "";
   adminShell.classList.add("hidden");
   adminAuthShell.classList.remove("hidden");
   adminLoginStatusNode.textContent = "";
@@ -1424,29 +1457,25 @@ window.setAttendanceStatus = async (eventId, calendarId, status) => {
 
 window.removeBlackout = removeBlackout;
 
-bootAdmin();
-
-const campRoster = document.querySelector(".camp-roster");
-const campRosterResults = document.querySelector("#camp-roster-results");
-
 async function loadCampRoster() {
+  campRosterRequest?.abort();
+  const request = new AbortController();
+  campRosterRequest = request;
   campRosterResults.textContent = "Loading camp bookings…";
   try {
-    const response = await fetch("/api/admin/winter-camp");
+    const response = await fetch("/api/admin/winter-camp", { signal: request.signal });
     if (!response.ok) throw new Error("Couldn’t load camp bookings.");
     const bookings = await response.json();
+    if (request.signal.aborted) return;
     if (!bookings.length) {
       campRosterResults.textContent = "No camp bookings yet.";
       return;
     }
     const list = document.createElement("ul");
     const paymentLabels = { venmo: "Venmo selected", cash: "Cash on camp day" };
-    const dateFormat = new Intl.DateTimeFormat("en-US", {
-      month: "short", day: "numeric", timeZone: "UTC"
-    });
     for (const booking of bookings) {
       const item = document.createElement("li");
-      const dates = booking.dates.map(date => dateFormat.format(new Date(date))).join(", ");
+      const dates = booking.dates.map(date => campDateFormat.format(new Date(date))).join(", ");
       item.textContent = [
         booking.athlete,
         booking.group,
@@ -1454,17 +1483,122 @@ async function loadCampRoster() {
         booking.guardian + " (" + [booking.phone, booking.email].filter(Boolean).join(", ") + ")",
         paymentLabels[booking.payment] || "Payment choice pending"
       ].join(" · ");
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.className = "button secondary";
+      removeButton.textContent = "Remove registration";
+      removeButton.setAttribute("aria-label", `Remove registration for ${booking.athlete}`);
+      removeButton.addEventListener("click", () => removeCampRegistration(booking, dates, removeButton));
+      const editButton = document.createElement("button");
+      editButton.type = "button";
+      editButton.className = "button secondary";
+      editButton.textContent = "Edit";
+      editButton.setAttribute("aria-label", `Edit registration for ${booking.athlete}`);
+      editButton.addEventListener("click", () => openCampEditor(booking, editButton));
+      item.append(" ", editButton, " ", removeButton);
       list.append(item);
     }
     campRosterResults.replaceChildren(list);
   } catch (error) {
-    campRosterResults.textContent = error.message;
+    if (!request.signal.aborted) {
+      campRosterResults.textContent = "Couldn’t load camp bookings.";
+    }
   }
 }
 
-campRoster.addEventListener("toggle", () => {
-  if (campRoster.open) void loadCampRoster();
-  else campRosterResults.replaceChildren();
-});
-document.querySelector("#refresh-camp-roster").addEventListener("click", loadCampRoster);
-adminLogoutButton.addEventListener("click", () => { campRoster.open = false; });
+async function openCampEditor(booking, button) {
+  button.disabled = true;
+  try {
+    if (!campSchedule) {
+      const response = await fetch("/api/winter-camp/schedule");
+      if (!response.ok) throw new Error("Couldn’t load camp dates.");
+      campSchedule = await response.json();
+    }
+    if (adminShell.classList.contains("hidden") || campEditor.open) return;
+    editingCampBooking = booking;
+    campGroupInput.replaceChildren(...Object.keys(campSchedule).map(group => new Option(group)));
+    for (const field of ["athlete", "guardian", "phone", "email", "group", "payment"]) {
+      campEditorForm.elements.namedItem(field).value = booking[field] ?? "";
+    }
+    renderCampDates();
+    campEditorStatus.textContent = "";
+    campEditor.showModal();
+  } catch {
+    campRosterStatus.textContent = "Couldn’t open the editor. Try again.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderCampDates() {
+  const dates = campSchedule[campGroupInput.value] ?? [];
+  campDateOptions.replaceChildren(...dates.map(date => {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.name = "dates";
+    input.value = date;
+    input.checked = editingCampBooking.dates.includes(date);
+    const label = document.createElement("label");
+    label.append(input, " ", campDateFormat.format(new Date(date)));
+    return label;
+  }));
+}
+
+async function saveCampRegistration(event) {
+  event.preventDefault();
+  const booking = editingCampBooking;
+  const form = new FormData(campEditorForm);
+  const changes = { ...Object.fromEntries(form), dates: form.getAll("dates"), payment: form.get("payment") || null };
+  if (!changes.dates.length) {
+    campEditorStatus.textContent = "Select at least one camp date.";
+    return;
+  }
+  const saveButton = event.submitter;
+  if (saveButton.disabled) return;
+  saveButton.disabled = true;
+  campEditorStatus.textContent = "Saving registration…";
+  try {
+    const response = await fetch(`/api/admin/winter-camp/${encodeURIComponent(booking.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changes)
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => null);
+      throw new Error(error?.message || "Couldn’t save the registration.");
+    }
+    if (editingCampBooking === booking) campEditor.close();
+    if (adminShell.classList.contains("hidden")) return;
+    campRosterStatus.textContent = "Registration updated.";
+    if (campRoster.open) await loadCampRoster();
+  } catch (error) {
+    if (editingCampBooking === booking) campEditorStatus.textContent = error.message;
+  } finally {
+    saveButton.disabled = false;
+  }
+}
+
+async function removeCampRegistration(booking, dates, button) {
+  if (!window.confirm(`Remove ${booking.athlete}’s Winter Camp registration for ${dates}?`)) return;
+
+  const sessionRequest = campRosterRequest;
+  button.disabled = true;
+  campRosterStatus.textContent = "Removing registration…";
+  try {
+    const response = await fetch(`/api/admin/winter-camp/${encodeURIComponent(booking.id)}`, {
+      method: "DELETE"
+    });
+    if (!response.ok) throw new Error("Couldn’t remove the registration.");
+    if (adminShell.classList.contains("hidden")) return;
+    campRosterStatus.textContent = `${booking.athlete}’s registration was removed.`;
+    if (campRoster.open) await loadCampRoster();
+  } catch {
+    if (!sessionRequest.signal.aborted) {
+      campRosterStatus.textContent = "Couldn’t remove the registration. Try again.";
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+bootAdmin();

@@ -56,6 +56,12 @@ async function saveBooking(booking: Booking, create: boolean) {
 const capacity = 22;
 let bookingQueue = Promise.resolve();
 
+function queueBookingChange<T>(change: () => Promise<T>) {
+  const operation = bookingQueue.then(change);
+  bookingQueue = operation.then(() => {}, () => {});
+  return operation;
+}
+
 function remainingSpots(bookings: Booking[]) {
   const remaining = Object.fromEntries(Object.values(schedule).flat().map(date => [date, capacity]));
   for (const booking of bookings) {
@@ -86,7 +92,7 @@ winterCampRouter.post("/bookings", async (req, res, next) => {
 
   const booking = { ...input.data, payment: null, createdAt: new Date().toISOString() };
   // Keep the capacity check and save together on this server instance.
-  const registration = bookingQueue.then(async () => {
+  const registration = queueBookingChange(async () => {
     const bookings = await listCampBookings();
     const existing = bookings.find(entry => entry.id === booking.id);
     if (existing) {
@@ -121,7 +127,6 @@ winterCampRouter.post("/bookings", async (req, res, next) => {
       `Booking reference: ${booking.id}`
     ];
   });
-  bookingQueue = registration.then(() => {}, () => {});
   const details = await registration.catch(next);
   if (details) await sendAdditionalBookingAlert("Winter Camp", details);
 });
@@ -134,8 +139,10 @@ winterCampRouter.put("/bookings/:id/payment", async (req, res, next) => {
     return;
   }
   try {
-    const booking = await readBooking(id.data);
-    await saveBooking({ ...booking, payment: payment.data }, false);
+    await queueBookingChange(async () => {
+      const booking = await readBooking(id.data);
+      await saveBooking({ ...booking, payment: payment.data }, false);
+    });
     res.json({ payment: payment.data });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
@@ -152,6 +159,42 @@ export async function listCampBookings() {
     throw error;
   });
   const bookings = await Promise.all(files.filter(file => file.endsWith(".json"))
-    .map(file => readBooking(file.slice(0, -5))));
-  return bookings.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .map(file => readBooking(file.slice(0, -5)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    })));
+  return bookings.filter(booking => booking !== null)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function removeCampBooking(id: string) {
+  return queueBookingChange(() => unlink(bookingPath(id)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  }));
+}
+
+export async function updateCampBooking(id: string, changes: unknown) {
+  return queueBookingChange(async () => {
+    const bookings = await listCampBookings();
+    const existing = bookings.find(booking => booking.id === id);
+    if (!existing) return { status: 404, message: "That registration no longer exists." };
+
+    const fields = z.object({
+      athlete: z.string(), guardian: z.string(), phone: z.string(), email: z.string(),
+      group: z.string(), dates: z.array(z.string()), payment: paymentInput.nullable()
+    }).safeParse(changes);
+    if (!fields.success) return { status: 400, message: "Check the registration details." };
+    const input = bookingInput.safeParse({ ...fields.data, id });
+    if (!input.success) {
+      return { status: 400, message: "Check the contact details and select dates for the age group." };
+    }
+
+    const remaining = remainingSpots(bookings.filter(booking => booking.id !== id));
+    if (input.data.dates.some(date => !existing.dates.includes(date) && remaining[date] === 0)) {
+      return { status: 409, message: "A newly selected date is full." };
+    }
+
+    await saveBooking({ ...input.data, createdAt: existing.createdAt, payment: fields.data.payment }, false);
+    return { status: 204 };
+  });
 }
