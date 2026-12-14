@@ -1471,39 +1471,57 @@ async function loadCampRoster() {
       campRosterResults.textContent = "No camp bookings yet.";
       return;
     }
-    const list = document.createElement("ul");
-    const paymentLabels = { venmo: "Venmo selected", cash: "Cash on camp day" };
+    const bookingsByDate = new Map();
     for (const booking of bookings) {
-      const item = document.createElement("li");
-      const dates = booking.dates.map(date => campDateFormat.format(new Date(date))).join(", ");
-      item.textContent = [
-        booking.athlete,
-        booking.group,
-        dates,
-        booking.guardian + " (" + [booking.phone, booking.email].filter(Boolean).join(", ") + ")",
-        paymentLabels[booking.payment] || "Payment choice pending"
-      ].join(" · ");
-      const removeButton = document.createElement("button");
-      removeButton.type = "button";
-      removeButton.className = "button secondary";
-      removeButton.textContent = "Remove registration";
-      removeButton.setAttribute("aria-label", `Remove registration for ${booking.athlete}`);
-      removeButton.addEventListener("click", () => removeCampRegistration(booking, dates, removeButton));
-      const editButton = document.createElement("button");
-      editButton.type = "button";
-      editButton.className = "button secondary";
-      editButton.textContent = "Edit";
-      editButton.setAttribute("aria-label", `Edit registration for ${booking.athlete}`);
-      editButton.addEventListener("click", () => openCampEditor(booking, editButton));
-      item.append(" ", editButton, " ", removeButton);
-      list.append(item);
+      for (const date of booking.dates) {
+        if (!bookingsByDate.has(date)) bookingsByDate.set(date, []);
+        bookingsByDate.get(date).push(booking);
+      }
     }
-    campRosterResults.replaceChildren(list);
+
+    const roster = document.createDocumentFragment();
+    for (const date of [...bookingsByDate.keys()].sort()) {
+      const heading = document.createElement("h3");
+      heading.textContent = campDateFormat.format(new Date(date));
+      const list = document.createElement("ul");
+      const dayBookings = bookingsByDate.get(date);
+      dayBookings.sort((first, second) => first.athlete.localeCompare(second.athlete));
+      list.append(...dayBookings.map(renderCampRegistration));
+      roster.append(heading, list);
+    }
+    campRosterResults.replaceChildren(roster);
   } catch (error) {
     if (!request.signal.aborted) {
       campRosterResults.textContent = "Couldn’t load camp bookings.";
     }
   }
+}
+
+function renderCampRegistration(booking) {
+  const item = document.createElement("li");
+  const dates = [...booking.dates].sort().map(date => campDateFormat.format(new Date(date))).join(", ");
+  const paymentLabels = { venmo: "Venmo selected", cash: "Cash on camp day" };
+  item.textContent = [
+    booking.athlete,
+    booking.group,
+    dates,
+    booking.guardian + " (" + [booking.phone, booking.email].filter(Boolean).join(", ") + ")",
+    paymentLabels[booking.payment] || "Payment choice pending"
+  ].join(" · ");
+  const removeButton = document.createElement("button");
+  removeButton.type = "button";
+  removeButton.className = "button secondary";
+  removeButton.textContent = "Remove registration";
+  removeButton.setAttribute("aria-label", `Remove registration for ${booking.athlete}`);
+  removeButton.addEventListener("click", () => removeCampRegistration(booking, dates, removeButton));
+  const editButton = document.createElement("button");
+  editButton.type = "button";
+  editButton.className = "button secondary";
+  editButton.textContent = "Edit";
+  editButton.setAttribute("aria-label", `Edit registration for ${booking.athlete}`);
+  editButton.addEventListener("click", () => openCampEditor(booking, editButton));
+  item.append(" ", editButton, " ", removeButton);
+  return item;
 }
 
 async function openCampEditor(booking, button) {
