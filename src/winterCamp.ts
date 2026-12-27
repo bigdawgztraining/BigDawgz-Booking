@@ -6,10 +6,14 @@ import path from "node:path";
 import { Router } from "express";
 import { z } from "zod";
 
-const schedule = {
+export const campSchedule = {
   "13U": ["2026-12-21", "2026-12-28"],
   "11–12U": ["2026-12-22", "2026-12-29"],
   "9–10U": ["2026-12-23", "2026-12-30"]
+};
+const signupSchedule = {
+  "13U": campSchedule["13U"],
+  "9–10U": campSchedule["9–10U"]
 };
 const bookingInput = z.object({
   id: z.string().uuid(),
@@ -20,7 +24,7 @@ const bookingInput = z.object({
   phone: z.string().trim().min(7).max(40).refine(value => /[0-9]{7,}/.test(value.replace(/\D/g, ""))),
   email: z.string().trim().email().max(254)
 }).refine(({ group, dates }) =>
-  new Set(dates).size === dates.length && dates.every(date => schedule[group].includes(date))
+  new Set(dates).size === dates.length && dates.every(date => campSchedule[group].includes(date))
 );
 
 const paymentInput = z.enum(["venmo", "cash"]);
@@ -62,8 +66,8 @@ function queueBookingChange<T>(change: () => Promise<T>) {
   return operation;
 }
 
-function remainingSpots(bookings: Booking[]) {
-  const remaining = Object.fromEntries(Object.values(schedule).flat().map(date => [date, capacity]));
+function remainingSpots(bookings: Booking[], dates = Object.values(campSchedule).flat()) {
+  const remaining = Object.fromEntries(dates.map(date => [date, capacity]));
   for (const booking of bookings) {
     for (const date of booking.dates) {
       if (date in remaining) remaining[date] = Math.max(0, remaining[date] - 1);
@@ -73,11 +77,14 @@ function remainingSpots(bookings: Booking[]) {
 }
 
 export const winterCampRouter = Router();
-winterCampRouter.get("/schedule", (_req, res) => res.json(schedule));
+winterCampRouter.get("/schedule", (_req, res) => {
+  res.set("Cache-Control", "no-store").json(signupSchedule);
+});
 
 winterCampRouter.get("/availability", async (_req, res, next) => {
   try {
-    res.set("Cache-Control", "no-store").json(remainingSpots(await listCampBookings()));
+    const dates = Object.values(signupSchedule).flat();
+    res.set("Cache-Control", "no-store").json(remainingSpots(await listCampBookings(), dates));
   } catch (error) {
     next(error);
   }
@@ -106,7 +113,12 @@ winterCampRouter.post("/bookings", async (req, res, next) => {
       return;
     }
 
-    const remaining = remainingSpots(bookings);
+    if (!(booking.group in signupSchedule)) {
+      res.status(409).json({ message: "11–12U registration is closed." });
+      return;
+    }
+
+    const remaining = remainingSpots(bookings, Object.values(signupSchedule).flat());
     if (booking.dates.some(date => remaining[date] === 0)) {
       res.status(409).json({
         message: "A selected date is full. Choose an available date to continue.",

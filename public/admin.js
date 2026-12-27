@@ -1528,7 +1528,7 @@ async function openCampEditor(booking, button) {
   button.disabled = true;
   try {
     if (!campSchedule) {
-      const response = await fetch("/api/winter-camp/schedule");
+      const response = await fetch("/api/admin/winter-camp/schedule");
       if (!response.ok) throw new Error("Couldn’t load camp dates.");
       campSchedule = await response.json();
     }

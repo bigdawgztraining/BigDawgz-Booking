@@ -42,7 +42,7 @@ import {
 import { trainers } from "./trainers.js";
 import { createWaitlistEntry, listWaitlistEntries } from "./waitlistStore.js";
 
-import { listCampBookings, removeCampBooking, updateCampBooking, winterCampRouter } from "./winterCamp.js";
+import { campSchedule, listCampBookings, removeCampBooking, updateCampBooking, winterCampRouter } from "./winterCamp.js";
 import { saunaRouter } from "./sauna.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1015,6 +1015,10 @@ app.get("/api/admin/reschedule-slots", requireAdminAuth, async (req, res, next) 
 
 app.use("/api/winter-camp", winterCampRouter);
 app.use("/api/sauna", saunaRouter);
+
+app.get("/api/admin/winter-camp/schedule", requireAdminAuth, (_req, res) => {
+  res.set("Cache-Control", "no-store").json(campSchedule);
+});
 
 app.get("/api/admin/winter-camp", requireAdminAuth, async (_req, res, next) => {
   try {
